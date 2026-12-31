@@ -12,6 +12,7 @@ import org.gitee.jmeter.ai.agent.model.ToolResult;
 import org.gitee.jmeter.ai.agent.tools.AbstractTool;
 import org.gitee.jmeter.ai.agent.tools.jmeter.utils.EdtRunner;
 import org.gitee.jmeter.ai.agent.tools.jmeter.utils.JMeterTreeUtils;
+import org.gitee.jmeter.ai.selection.SelectionInitCommand;
 
 import java.awt.event.ActionEvent;
 import java.io.File;
@@ -136,6 +137,10 @@ public class OpenJmxFileTool extends AbstractTool {
                 boolean isTestPlan = Load.insertLoadedTree(ActionEvent.ACTION_PERFORMED, tree, fMerge);
                 if (!fMerge && isTestPlan) {
                     guiPackage.setTestPlanFile(absPath);
+                    // This tool sets testPlanFile directly, bypassing the ActionRouter OPEN
+                    // routing, so the Load/Close post-action listeners never fire; re-sync
+                    // the port-file jmxPath here (still on the EDT).
+                    SelectionInitCommand.syncJmxPathNow();
                 }
 
                 // Read back the now-loaded GUI tree (same shape as get_test_plan_tree).
@@ -155,7 +160,10 @@ public class OpenJmxFileTool extends AbstractTool {
             return ToolResult.error("Failed to load JMX file: " + holder[1]);
         }
         if (edtError != null) {
-            return ToolResult.error("Failed to load JMX file: " + rootMessage(edtError));
+            // EDT 等待异常的自含契约(结局未知/复查指引)直接透传——与其他 13 个调用点
+            // 同款;经 rootMessage 剥 cause 会把中断路径(cause=InterruptedException,
+            // message=null)拼成 "Failed to load JMX file: null"
+            return ToolResult.error("Failed to load JMX file: " + edtError.getMessage());
         }
 
         try {
@@ -186,8 +194,16 @@ public class OpenJmxFileTool extends AbstractTool {
         return JMeterTreeUtils.buildTreeData(actualRoot, includeProperties, maxDepth, 0);
     }
 
-    private static String rootMessage(Throwable t) {
+    /**
+     * 包内可见供契约回归测试(生产仅本类调用)。cause 优先(holder[1] 动作内异常的真实
+     * 根因),但其 message 为 null(如 InterruptedException)时回退外层 message——
+     * 否则拼出 "Failed to ...: null" 把外层携带的契约文案丢了。
+     */
+    static String rootMessage(Throwable t) {
         Throwable c = t.getCause();
-        return (c != null ? c : t).getMessage();
+        if (c == null) {
+            return t.getMessage();
+        }
+        return c.getMessage() != null ? c.getMessage() : t.getMessage();
     }
 }

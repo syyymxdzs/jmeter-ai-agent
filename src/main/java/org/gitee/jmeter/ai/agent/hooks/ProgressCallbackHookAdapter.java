@@ -2,6 +2,7 @@ package org.gitee.jmeter.ai.agent.hooks;
 
 import org.gitee.jmeter.ai.agent.AgentLoop;
 import org.gitee.jmeter.ai.agent.model.ProgressUpdate;
+import org.gitee.jmeter.ai.agent.model.StreamDelta;
 import org.gitee.jmeter.ai.agent.model.ToolCall;
 import org.gitee.jmeter.ai.agent.model.ToolEvent;
 import org.gitee.jmeter.ai.utils.AiConfig;
@@ -10,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Adapter to convert legacy ProgressCallback to AgentHook.
@@ -25,8 +27,18 @@ public class ProgressCallbackHookAdapter implements AgentHook {
 
     public ProgressCallbackHookAdapter(AgentLoop.ProgressCallback callback) {
         this.callback = callback;
-        this.showThinking = Boolean.parseBoolean(
-            AiConfig.getProperty("ai.chat.show.thinking", "false"));
+        this.showThinking = AiConfig.isChatShowThinking();
+    }
+
+    @Override
+    public boolean wantsStreaming() {
+        return callback != null;
+    }
+
+    @Override
+    public void onStreamDelta(StreamDelta delta, AgentHookContext context) {
+        if (callback == null) return;
+        publish(ProgressUpdate.stream(delta));
     }
 
     @Override
@@ -34,24 +46,40 @@ public class ProgressCallbackHookAdapter implements AgentHook {
         if (callback == null) return;
 
         if (context.getLastLlmResponse() != null) {
+            // 全文 THINKING 照常发布——抑制只发生在面板渲染端（已流式回合不重复
+            // 渲染）；程序化回调消费者（IPC/发起方）的口径不因流式改变
             String reasoningContent = context.getLastLlmResponse().getReasoningContent();
             String content = context.getLastLlmResponse().getContent();
 
-            String display;
-            if (reasoningContent != null && !reasoningContent.isEmpty()) {
-                // Structured reasoning_content is separated from content
-                display = showThinking
-                        ? "<think>" + reasoningContent + "</think>" + "\n" + content
-                        : TextUtils.stripThink(content);
-            } else {
-                // No structured field — thinking may be embedded as <think/> tags in content
-                display = showThinking ? content : TextUtils.stripThink(content);
-            }
-
+            String display = buildThinkingDisplay(reasoningContent, content);
             if (display != null && !display.isEmpty()) {
                 publish(ProgressUpdate.thinking(display));
             }
         }
+        // 工具开始信号先于执行发布：GUI 先行呈现运行态行（长工具执行期间不再
+        // 空白），完成态经 TOOL_CALL(ToolEvent) 原位收敛。空列表不发布。
+        if (toolCalls != null && !toolCalls.isEmpty()) {
+            publish(ProgressUpdate.toolStart(toolCalls));
+        }
+    }
+
+    /**
+     * Build the full-text THINKING display for a non-streamed call (structured
+     * reasoning_content wrapped in think tags, or inline tags stripped/kept by
+     * the showThinking snapshot).
+     */
+    private String buildThinkingDisplay(String reasoningContent, String content) {
+        if (reasoningContent != null && !reasoningContent.isEmpty()) {
+            // Structured reasoning_content is separated from content. content may be null
+            // (a thinking+tool_use iteration emits no text block) — concatenating it
+            // verbatim would paint a literal "null"; append only real content.
+            return showThinking
+                    ? "<think>" + reasoningContent + "</think>"
+                      + (content != null && !content.isEmpty() ? "\n" + content : "")
+                    : TextUtils.stripThink(content);
+        }
+        // No structured field — thinking may be embedded as <think/> tags in content
+        return showThinking ? content : TextUtils.stripThink(content);
     }
 
     @Override
@@ -79,6 +107,12 @@ public class ProgressCallbackHookAdapter implements AgentHook {
         if (callback == null || content == null || content.isEmpty()) return;
         String display = this.showThinking ? content : TextUtils.stripThink(content);
         publish(ProgressUpdate.intermediateResponse(display));
+    }
+
+    @Override
+    public void onUsage(Map<String, Integer> usage, AgentHookContext context) {
+        if (callback == null) return;
+        publish(ProgressUpdate.usage(usage));
     }
 
     @Override

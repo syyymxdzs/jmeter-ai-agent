@@ -1,15 +1,12 @@
 package org.gitee.jmeter.ai.agent.command;
 
-import org.gitee.jmeter.ai.agent.model.Message;
+import org.gitee.jmeter.ai.agent.AgentLoopFactory;
 import org.gitee.jmeter.ai.agent.session.Session;
 import org.gitee.jmeter.ai.utils.AiConfig;
 import org.gitee.jmeter.ai.utils.VersionUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,28 +14,16 @@ import java.util.Map;
  * Java equivalent of Nanobot's builtin.py.
  */
 public class BuiltinCommands {
-    private static final Logger log = LoggerFactory.getLogger(BuiltinCommands.class);
 
     /** Start a fresh session. Exact command. */
     public static String cmdNew(CommandContext ctx) {
-        Session session = ctx.getSessionOrCreate();
-        List<Message> snapshot = session.getUnconsolidatedMessages();
-
-        // Signal first: an in-flight run (and any subagents it spawned) would
-        // otherwise keep writing into the session we are about to clear. Signal
-        // rather than wait — this runs on the caller's thread, which is the EDT
-        // when /new is typed during a run, and the agent-loop thread otherwise.
-        ctx.getLoop().signalCancel(session.getKey());
-
-        session.clear();
-        ctx.getLoop().getSessionManager().saveSession(session);
-        ctx.getLoop().getSessionManager().invalidate(session.getKey());
-
-        if (!snapshot.isEmpty()) {
-            ctx.getLoop().getMemoryConsolidator().archiveMessagesAsync(snapshot);
-        }
-
-        log.info("Session cleared (archived {} messages)", snapshot.size());
+        // 重置核心（唯一实现，与 GUI "+" 按钮共用）：中止在跑回合与子代理、代数 +1
+        // （垂死回合的注入残留不 re-publish 进新会话）、归档/清空/落盘/失效缓存。
+        // 走工厂跨实例路由：RESET 先触达当前+退役 loop 上该会话的在跑回合（模型
+        // 切换换血后，旧 loop 上的 IPC/委派回合不再漏取消），重置核心在 self（=
+        // ctx.getLoop()，直构 loop 亦正确重置）上执行——命令回合自身的 ThreadLocal
+        // 身份豁免在 self 腿内原样生效（/new 不自杀）
+        AgentLoopFactory.resetConversationAny(ctx.getLoop(), ctx.getSessionOrCreate().getKey());
         return "New session started.";
     }
 
@@ -47,20 +32,23 @@ public class BuiltinCommands {
         String version = VersionUtils.getVersion();
         String provider = AiConfig.getDefaultProvider();
         String model = AiConfig.getDefaultModel();
-        int contextWindowTokens = Integer.parseInt(AiConfig.getProperty("jmeter.ai.context.window.tokens", "65536"));
-        int maxTokens = Integer.parseInt(AiConfig.getProperty("jmeter.ai.max.tokens", "4096"));
+        int contextWindowTokens = AiConfig.getContextWindowTokens();
+        int maxTokens = AiConfig.getMaxTokens();
 
         Map<String, Integer> lastUsage = ctx.getLoop().getLastUsage();
         int lastIn = lastUsage.getOrDefault("prompt_tokens", 0);
         int lastOut = lastUsage.getOrDefault("completion_tokens", 0);
 
         int ctxTotal = contextWindowTokens;
-        int ctxEst = 0;
-        try {
-            ctxEst = ctx.getLoop().getMemoryConsolidator().estimateSessionTokens(ctx.getSessionOrCreate());
-        } catch (Exception ignored) {}
+        // 口径对齐用量环：优先 API 实报 prompt_tokens（本地 tokenizer 估算系统性偏低
+        // ~5%）；无实报（冷会话）才回落 estimateSessionTokens
+        int ctxEst = lastIn;
         if (ctxEst <= 0) {
-            ctxEst = lastIn;
+            try {
+                ctxEst = ctx.getLoop().getMemoryConsolidator().estimateSessionTokens(ctx.getSessionOrCreate());
+            } catch (Exception ignored) {
+                // best-effort：估算不可用时按无数据继续
+            }
         }
         int ctxPct = ctxTotal > 0 ? (int) ((ctxEst / (double) ctxTotal) * 100) : 0;
         String ctxUsedStr = ctxEst >= 1000 ? (ctxEst / 1000) + "k" : String.valueOf(ctxEst);
@@ -75,7 +63,7 @@ public class BuiltinCommands {
                 ? (uptimeS / 3600) + "h " + ((uptimeS % 3600) / 60) + "m"
                 : (uptimeS / 60) + "m " + (uptimeS % 60) + "s";
 
-        return "Gitee Ai - JMeter Agent v" + version + "\n" +
+        return "JMeter-AI-Agent v" + version + "\n" +
                "Provider: " + provider + "\n" +
                "Model: " + model + "\n" +
                "Context Window: " + ctxTotalStr + "\n" +
@@ -89,11 +77,48 @@ public class BuiltinCommands {
     /** Return available slash commands. Exact command. */
     public static String cmdHelp(CommandContext ctx) {
         return String.join("\n",
-                "Gitee Ai commands:",
+                "JMeter-AI-Agent commands:",
                 "/new — Start a new conversation",
                 "/status — Show bot status",
+                "/goal <objective> — Start an autonomous goal: modify, verify, and fix the test plan until the hard standard passes",
                 "/help — Show available commands"
         );
+    }
+
+    /**
+     * /goal with no args — usage hint. Registered as exact("/goal").
+     */
+    public static String cmdGoalUsage(CommandContext ctx) {
+        return "Usage: /goal <objective> — describe what the test plan must achieve "
+                + "(e.g. /goal build a login test plan that passes the smoke run). The agent will modify the plan, "
+                + "statically validate it, run a minimal-cost smoke test, and iterate until it passes.";
+    }
+
+    /**
+     * /goal with an inline objective (prefix "/goal "). Marks the turn as a
+     * sustained-goal request and returns null so the raw {@code /goal <objective>}
+     * text flows into the normal agent turn (the model sees the original text and
+     * may call create_goal — the permission gate only opens on turns marked here).
+     * Busy sessions are rejected with a Stop-first hint: the Phase 2 dispatch
+     * (non turn-owner) sees a foreign active run; the Phase 3 dispatch IS the
+     * owning turn and always proceeds.
+     */
+    public static String cmdGoal(CommandContext ctx) {
+        if (ctx.getArgs() == null || ctx.getArgs().isBlank()) {
+            return cmdGoalUsage(ctx);
+        }
+        if (!ctx.isTurnOwner()) {
+            // Phase 2（忙期直派）路径。返回值必须非 null：返回 null 会让该消息落入
+            // 垂死回合的注入队列（TOCTOU 窗口内槽恰好被摘时），权限标记也随之丢失。
+            if (ctx.getLoop().hasActiveRun(ctx.getSessionKey())) {
+                return "A task is already running for this chat. Use Stop first, "
+                        + "then send `/goal <objective>` again.";
+            }
+            return "The previous turn is just finishing. Send `/goal <objective>` again "
+                    + "once the chat is idle.";
+        }
+        ctx.setGoalRequested(true);
+        return null;
     }
 
     /** Register the default set of slash commands. */
@@ -102,5 +127,7 @@ public class BuiltinCommands {
         router.exact("/new", BuiltinCommands::cmdNew);
         router.exact("/status", BuiltinCommands::cmdStatus);
         router.exact("/help", BuiltinCommands::cmdHelp);
+        router.exact("/goal", BuiltinCommands::cmdGoalUsage);
+        router.prefix("/goal ", BuiltinCommands::cmdGoal);
     }
 }

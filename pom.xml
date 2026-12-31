@@ -6,7 +6,7 @@
 
     <groupId>org.gitee</groupId>
     <artifactId>jmeter-agent</artifactId>
-    <version>0.3.0</version>
+    <version>1.0.0</version>
     <name>jmeter-agent</name>
     <description>Gitee Ai - JMeter Agent for performance engineers</description>
     <licenses>
@@ -26,8 +26,7 @@
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
-        <jmeter.home>E:/jmeter/apache-jmeter-5.6.3</jmeter.home>
-        <flexmark.version>0.64.8</flexmark.version>
+        <jmeter.home>${env.JMETER_HOME}</jmeter.home>
     </properties>
     <repositories>
         <repository>
@@ -35,21 +34,31 @@
             <url>https://packages.jetbrains.team/maven/p/ij/intellij-dependencies/</url>
         </repository>
     </repositories>
+    <dependencyManagement>
+        <dependencies>
+            <!-- anthropic-java 2.53.0 pulls jackson-databind 2.20.1, but jackson-core
+                 2.16.1 from another transitive path wins (nearest), skewing the Jackson
+                 set and breaking JsonValue.from/convert (NoSuchMethod ParserMinimalBase).
+                 Align the whole Jackson family to 2.20.1 via the BOM. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>2.20.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>com.anthropic</groupId>
             <artifactId>anthropic-java</artifactId>
-            <version>2.18.0</version>
+            <version>2.53.0</version>
         </dependency>
         <dependency>
             <groupId>com.openai</groupId>
             <artifactId>openai-java</artifactId>
             <version>4.43.0</version>
-        </dependency>
-        <dependency>
-            <groupId>io.github.ollama4j</groupId>
-            <artifactId>ollama4j</artifactId>
-            <version>1.1.6</version>
         </dependency>
         <dependency>
             <groupId>com.langchain.smith</groupId>
@@ -62,6 +71,19 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- jackson-module-kotlin is shaded into the fat jar (JMeter doesn't ship it),
+             but at runtime it runs against JMeter's parent-first jackson 2.16.1, which
+             always wins classloading over our shaded 2.20.1. Pin the kotlin module to
+             2.16.1 to match, else it calls jackson-annotations 2.20 APIs (e.g.
+             JsonProperty.isRequired()) absent in 2.16.1 and throws NoSuchMethodError in
+             the LangSmith tracing path. The rest of the Jackson family stays at 2.20.1
+             (BOM, for anthropic-java's build classpath); those shaded copies are shadowed
+             at runtime by JMeter's 2.16.1 regardless. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.module</groupId>
+            <artifactId>jackson-module-kotlin</artifactId>
+            <version>2.16.1</version>
+        </dependency>
         <dependency>
             <groupId>org.yaml</groupId>
             <artifactId>snakeyaml</artifactId>
@@ -71,18 +93,6 @@
             <groupId>com.knuddels</groupId>
             <artifactId>jtokkit</artifactId>
             <version>1.1.0</version>
-        </dependency>
-        <!-- Flexmark-java: markdown -> HTML renderer for the JEditorPane text/html chat path
-             (see MarkdownParserHolder.renderToHtml). -->
-        <dependency>
-            <groupId>com.vladsch.flexmark</groupId>
-            <artifactId>flexmark</artifactId>
-            <version>${flexmark.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.vladsch.flexmark</groupId>
-            <artifactId>flexmark-ext-tables</artifactId>
-            <version>${flexmark.version}</version>
         </dependency>
         <dependency>
             <groupId>org.apache.jmeter</groupId>
@@ -190,6 +200,26 @@
     </dependencies>
 
     <build>
+        <!-- Filtering is scoped to version.properties only: Maven substitutes
+             ${project.version} at build time so runtime code reads the pom
+             version instead of a hardcoded fallback. All other resources stay
+             unfiltered to keep ${...} literals in templates and scripts intact. -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>org/gitee/jmeter/ai/version.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>org/gitee/jmeter/ai/version.properties</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -231,24 +261,24 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.5.1</version>
-                        <configuration>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <filters>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                            <artifactSet>
-                                <excludes>
-                                    <exclude>org.apache.jmeter:*</exclude>
-                                    <exclude>net.sf.saxon:*</exclude>
-                                </excludes>
-                            </artifactSet>
+                <configuration>
+                    <createDependencyReducedPom>false</createDependencyReducedPom>
+                    <filters>
+                        <filter>
+                            <artifact>*:*</artifact>
+                            <excludes>
+                                <exclude>META-INF/*.SF</exclude>
+                                <exclude>META-INF/*.DSA</exclude>
+                                <exclude>META-INF/*.RSA</exclude>
+                            </excludes>
+                        </filter>
+                    </filters>
+                    <artifactSet>
+                        <excludes>
+                            <exclude>org.apache.jmeter:*</exclude>
+                            <exclude>net.sf.saxon:*</exclude>
+                        </excludes>
+                    </artifactSet>
                     <transformers>
                         <!-- 设 Main-Class 让 java -jar jmeter-agent-<ver>.jar 可直接跑 CLI。
                              不影响插件加载(JMeter 经 lib/ext + META-INF/services 加载,不看 manifest)。 -->
@@ -256,7 +286,7 @@
                             <mainClass>org.gitee.jmeter.ai.cli.JmeterCli</mainClass>
                         </transformer>
                     </transformers>
-                        </configuration>
+                </configuration>
                 <executions>
                     <execution>
                         <phase>package</phase>
@@ -295,9 +325,10 @@
                                 <copy file="${project.build.directory}/${project.build.finalName}.jar"
                                     todir="${jmeter.home}/lib/ext"/>
 
-                                <!-- Copy built-in skills to JMeter bin/jmeter-agent/skills directory -->
-                                <delete dir="${jmeter.home}/bin/jmeter-agent/skills" quiet="true"/>
-                                <mkdir dir="${jmeter.home}/bin/jmeter-agent/skills"/>
+                                <!-- Copy built-in skills to JMeter bin/jmeter-agent/skills directory.
+                                     Overwrite builtins but preserve user-added skills: the workspace
+                                     now defaults to bin/jmeter-agent, so skills/ is shared with user
+                                     data and must not be wiped on every install. -->
                                 <copy todir="${jmeter.home}/bin/jmeter-agent/skills">
                                     <fileset dir="${project.basedir}/src/main/jmeter-agent/skills"/>
                                 </copy>
