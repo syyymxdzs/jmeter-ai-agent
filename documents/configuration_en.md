@@ -2,7 +2,7 @@
 
 > English translation of [configuration.md](./configuration.md) (中文版).
 
-This is the complete configuration reference for Gitee Ai - JMeter Agent. For basic installation and API key setup, see the [README Quick Start](../README_en.md#quick-start).
+This is the complete configuration reference for JMeter AI Agent. For basic installation and API key setup, see the [README Quick Start](../README_en.md#quick-start).
 
 Copy the contents of `jmeter-ai-sample.properties` into `user.properties` and adjust as needed. Default values in the tables below are taken from `jmeter-ai-sample.properties`; if an item is not explicitly configured in `user.properties`, some entries fall back to the built-in source-code defaults (noted where applicable).
 

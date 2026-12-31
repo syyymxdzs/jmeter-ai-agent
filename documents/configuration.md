@@ -2,7 +2,7 @@
 
 > 英文版：[configuration_en.md](./configuration_en.md)。
 
-本页是 Gitee Ai - JMeter Agent 的完整配置参考。基础安装与 API Key 配置见 [README 快速开始](../README.md#快速开始)。
+本页是 JMeter AI Agent 的完整配置参考。基础安装与 API Key 配置见 [README 快速开始](../README.md#快速开始)。
 
 将 `jmeter-ai-sample.properties` 的内容复制到 `user.properties`，按需修改。下表中的默认值取自 `jmeter-ai-sample.properties`；若未在 `user.properties` 中显式配置，部分项将回落至源码内置默认值（已注明）。
 

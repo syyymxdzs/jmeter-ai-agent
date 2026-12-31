@@ -65,7 +65,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## 项目概述
 
-Gitee Ai (JMeter Agent) 是一个 JMeter 插件，提供 AI Agent 驱动的聊天界面，用于创建、优化和排查 JMeter 测试计划。它集成了 Claude (Anthropic)、OpenAI 和 Ollama AI 模型，并实现了完整的 Agent Loop 架构（工具调用、技能系统、上下文管理、会话管理等）。
+JMeter AI Agent 是一个 JMeter 插件，提供 AI Agent 驱动的聊天界面，用于创建、优化和排查 JMeter 测试计划。它集成了 Claude (Anthropic)、OpenAI 和 Ollama AI 模型，并实现了完整的 Agent Loop 架构（工具调用、技能系统、上下文管理、会话管理等）。
 
 ## 构建和测试命令
 

@@ -8,7 +8,7 @@
     <artifactId>jmeter-agent</artifactId>
     <version>1.0.0</version>
     <name>jmeter-agent</name>
-    <description>Gitee Ai - JMeter Agent for performance engineers</description>
+    <description>JMeter AI Agent for performance engineers</description>
     <licenses>
         <license>
             <name>The MIT License</name>
@@ -16,13 +16,6 @@
             <distribution>repo</distribution>
         </license>
     </licenses>
-    <developers>
-        <developer>
-            <id>gitee</id>
-            <name>gitee.com</name>
-            <email>contact@gitee.com</email>
-        </developer>
-    </developers>
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>

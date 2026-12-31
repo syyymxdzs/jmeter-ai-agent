@@ -1,25 +1,10 @@
-<div align="center">
-
-<img src="images/gitee-ai-feather.png" width="170" alt="Gitee Ai · JMeter Agent"/>
-
-# Gitee Ai · JMeter Agent
+# JMeter AI Agent
 
 **An AI quill for JMeter — create, modify, run, and troubleshoot test plans in plain language**
 
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Apache JMeter](https://img.shields.io/badge/Apache%20JMeter-5.6.3-CA2D33?logo=apachejmeter&logoColor=white)](https://jmeter.apache.org)
-[![JDK](https://img.shields.io/badge/JDK-17%2B-007396?logo=openjdk&logoColor=white)](https://adoptium.net)
-[![AI Providers](https://img.shields.io/badge/AI%20Providers-8-9B5CFF)](#-quick-start)
-
 English | [中文](README.md)
 
-<br>
-
-![Gitee Ai](./images/JMeter-Agent-Demo-EN.gif)
-
-</div>
-
-Gitee Ai is a JMeter AI assistant plugin: describe what you need in natural language, and the AI creates, modifies, runs, and debugs test plans directly on your test plan tree.
+JMeter AI Agent is a JMeter AI assistant plugin: describe what you need in natural language, and the AI creates, modifies, runs, and debugs test plans directly on your test plan tree.
 
 ## ✨ Key Features
 
@@ -127,10 +112,6 @@ This project references the following open-source projects in its design and imp
 
 MIT License
 
-<br>
 <p align="center">
-  Thanks for visiting ✨ <b>JMeter Ai Agent Plugin</b>
-</p>
-<p align="center">
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=azhengzz.JMeter-AI-Agent-Plugin" alt="visitors"/>
+  Thanks for visiting ✨ <b>JMeter AI Agent Plugin</b>
 </p>

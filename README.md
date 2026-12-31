@@ -1,25 +1,10 @@
-<div align="center">
-
-<img src="images/gitee-ai-feather.png" width="170" alt="Gitee Ai · JMeter Agent"/>
-
-# Gitee Ai · JMeter Agent
+# JMeter AI Agent
 
 **一支写给 JMeter 的 AI 羽毛笔 —— 用自然语言创建、修改、运行、排查测试计划**
 
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Apache JMeter](https://img.shields.io/badge/Apache%20JMeter-5.6.3-CA2D33?logo=apachejmeter&logoColor=white)](https://jmeter.apache.org)
-[![JDK](https://img.shields.io/badge/JDK-17%2B-007396?logo=openjdk&logoColor=white)](https://adoptium.net)
-[![AI Providers](https://img.shields.io/badge/AI%20Providers-8-9B5CFF)](#-快速开始)
-
 [English](README_en.md) | 简体中文
 
-<br>
-
-![Gitee Ai](./images/JMeter-Agent-Demo.gif)
-
-</div>
-
-Gitee Ai 是一个 JMeter AI 助手插件：用自然语言描述需求，AI 直接在你的测试计划树上创建、修改、运行和排查测试计划。
+JMeter AI Agent 是一个 JMeter AI 助手插件：用自然语言描述需求，AI 直接在你的测试计划树上创建、修改、运行和排查测试计划。
 
 ## ✨ 核心特性
 
@@ -128,10 +113,6 @@ jmeter.ai.default.provider=anthropic
 
 MIT License
 
-<br>
 <p align="center">
-  Thanks for visiting ✨ <b>JMeter Ai Agent Plugin</b>
-</p>
-<p align="center">
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=azhengzz.JMeter-AI-Agent-Plugin" alt="visitors"/>
+  Thanks for visiting ✨ <b>JMeter AI Agent Plugin</b>
 </p>

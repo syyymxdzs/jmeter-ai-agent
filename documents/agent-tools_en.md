@@ -2,7 +2,7 @@
 
 > English translation of [agent-tools.md](./agent-tools.md) (中文版).
 
-This page lists all agent tools built into Gitee Ai - JMeter Agent. For basic usage, see the [README Quick Start](../README_en.md#quick-start).
+This page lists all agent tools built into JMeter AI Agent. For basic usage, see the [README Quick Start](../README_en.md#quick-start).
 
 Except for the subagent tools (off by default), every tool below is registered and enabled under the default configuration; each group can be disabled separately via its config switch (see the [Configuration Reference](configuration_en.md#tool-configuration)).
 
